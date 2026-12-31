@@ -14,7 +14,7 @@ export type ApiResponse<T, K extends keyof T> = T[K] extends (
 // ---- types (mirror the Muse version's action shapes) ----------------------
 export interface Profile {
   level: string; interests: string[]; dailyGoalMin: number; fontSize: number;
-  lineHeightPct: number; theme: string; inlineGloss: boolean;
+  lineHeightPct: number; theme: string; inlineGloss: boolean; onboarded: boolean;
 }
 export interface Reco {
   id: number; title: string; url: string; source: string; topic: string;
@@ -57,13 +57,19 @@ const KEY = "lexlume-web-v1";
 const DEFAULT_PROFILE: Profile = {
   level: "六级以上 · 冲刺 GRE 词汇",
   interests: ["经济与金融", "税务与政策", "投资与商业", "科学", "历史与人类学", "心理与认知"],
-  dailyGoalMin: 15, fontSize: 20, lineHeightPct: 175, theme: "auto", inlineGloss: true,
+  dailyGoalMin: 15, fontSize: 20, lineHeightPct: 175, theme: "auto", inlineGloss: true, onboarded: false,
 };
 
 function load(): Store {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...fresh(), ...(JSON.parse(raw) as Store) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Store;
+      // Existing users predate onboarding; don't spring it on them.
+      if (parsed.profile && parsed.profile.onboarded === undefined)
+        parsed.profile.onboarded = true;
+      return { ...fresh(), ...parsed };
+    }
   } catch { /* corrupted store -> start fresh */ }
   return fresh();
 }
@@ -154,8 +160,11 @@ function todaysRecos(today: string): Reco[] {
   })).sort((a, b) => a.score - b.score);
   // 4 from interests + 1 stretch piece outside them.
   const inside = scored.filter((s) => interests.includes(s.p.topic)).slice(0, 4);
-  const outside = scored.filter((s) => !interests.includes(s.p.topic)).slice(0, 1);
-  return [...inside, ...outside].map(({ p, i }) => {
+  const outside = scored.filter((s) => !interests.includes(s.p.topic));
+  // 4 from interests + 1 stretch; if chosen interests have few pool pieces
+  // yet, fill up to 5 so nobody gets a near-empty home page.
+  const picked = [...inside, ...outside.slice(0, Math.max(1, 5 - inside.length))];
+  return picked.map(({ p, i }) => {
     const state = store.recoState[p.url];
     const rate = estimateUnknownRate(`${p.title}. ${p.snippet}`);
     return {

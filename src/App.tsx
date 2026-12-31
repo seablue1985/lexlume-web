@@ -386,6 +386,9 @@ export function App() {
         </div>
       </nav>
 
+      {profile && !profile.onboarded && (
+        <OnboardingSheet profile={profile} onDone={() => { void invalidateHome(); refresh.mutate(true); }} />
+      )}
       {importOpen && (
         <ImportSheet
           onClose={() => setImportOpen(false)}
@@ -397,6 +400,75 @@ export function App() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+
+// 首次打开的初始设置：朋友的兴趣和水平各不相同，先选好，推荐才对味。
+function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }) {
+  const [level, setLevel] = useState(props.profile.level);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [goal, setGoal] = useState(props.profile.dailyGoalMin);
+  const save = useMutation({
+    mutationFn: (skip: boolean) =>
+      api.updateProfile({
+        level,
+        interests: skip || interests.length === 0 ? props.profile.interests : interests,
+        dailyGoalMin: goal,
+        fontSize: props.profile.fontSize,
+        lineHeightPct: props.profile.lineHeightPct,
+        theme: props.profile.theme as "auto" | "light" | "dark" | "sepia",
+        onboarded: true,
+      }),
+    onSuccess: () => props.onDone(),
+  });
+  const toggle = (tag: string) =>
+    setInterests((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="初始设置">
+      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-[var(--bg)] p-6 text-[var(--text)] sm:rounded-3xl">
+        <p className="font-reading text-2xl font-bold">欢迎来到 Lexlume 阅光</p>
+        <p className="mt-2 text-sm leading-6 text-[var(--dim)]">
+          花 30 秒告诉我你的水平和兴趣，每日推荐就会按你的口味挑英文长文；点任何单词都能看语境释义，生词自动进生词本复习。以后随时能在「设置」里改。
+        </p>
+        <h2 className="mt-5 font-semibold">你的英语水平</h2>
+        <div className="mt-2 flex flex-col gap-2">
+          {LEVELS.map((lv) => (
+            <label key={lv} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 text-sm ${level === lv ? "border-[var(--accent)] bg-[var(--surface-alt)] font-semibold" : "border-[var(--border)]"}`}>
+              <input type="radio" name="onboard-level" checked={level === lv} onChange={() => setLevel(lv)} className="h-5 w-5 accent-[var(--accent)]" />
+              {lv}
+            </label>
+          ))}
+        </div>
+        <h2 className="mt-5 font-semibold">感兴趣的领域（选 2–4 个）</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">每天还会加一篇你圈子之外的，帮你破信息茧房。</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {ALL_INTERESTS.map((tag) => (
+            <button key={tag} type="button" aria-pressed={interests.includes(tag)} onClick={() => toggle(tag)}
+              className={`rounded-full px-4 py-2 text-sm font-medium ${interests.includes(tag) ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--dim)]"}`}>
+              {tag}
+            </button>
+          ))}
+        </div>
+        <h2 className="mt-5 font-semibold">每天想读多久</h2>
+        <div className="mt-2 flex gap-2">
+          {[10, 15, 30].map((m) => (
+            <button key={m} type="button" aria-pressed={goal === m} onClick={() => setGoal(m)}
+              className={`rounded-full px-4 py-2 text-sm font-medium ${goal === m ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--dim)]"}`}>
+              {m} 分钟
+            </button>
+          ))}
+        </div>
+        <button type="button" disabled={save.isPending || interests.length === 0} onClick={() => save.mutate(false)}
+          className="mt-6 w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 font-semibold text-[var(--on-accent)] disabled:opacity-40">
+          {interests.length === 0 ? "先选至少一个感兴趣的领域" : "就这样，开始阅读"}
+        </button>
+        <button type="button" disabled={save.isPending} onClick={() => save.mutate(true)}
+          className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm text-[var(--dim)]">
+          先跳过，用默认推荐
+        </button>
+      </div>
     </div>
   );
 }
@@ -2511,6 +2583,7 @@ function SettingsView(props: { profile: Home["profile"]; onSaved: () => void }) 
         fontSize,
         lineHeightPct: lineHeight,
         theme: theme as "auto" | "light" | "dark" | "sepia",
+        onboarded: true,
       }),
     onSuccess: () => {
       setSavedNote("已保存。明天的推荐会按新设置挑选，也可以去今日推荐点「换一批」立刻生效。");
