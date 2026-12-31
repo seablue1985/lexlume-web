@@ -1,0 +1,145 @@
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 38px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 42px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f6f4;
+  --surface: #ffffff;
+  --surface-alt: #eaf0ec;
+  --text: #182420;
+  --dim: #64736c;
+  --border: #dde6e1;
+  --accent: #0e5f56;
+  --on-accent: #ffffff;
+  --amber: #b96f10;
+  --amber-bg: #fdf0da;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101613;
+    --surface: #1a211e;
+    --surface-alt: #232c28;
+    --text: #e8edea;
+    --dim: #9db0a6;
+    --border: #2c3833;
+    --accent: #3dbfa9;
+    --on-accent: #06231e;
+    --amber: #e8a33d;
+    --amber-bg: #3a2c14;
+  }
+}
+
+/* Reader theme overrides (user setting) */
+.reader-sepia {
+  --bg: #f4ecd9;
+  --surface: #fbf6e9;
+  --surface-alt: #eee2c8;
+  --text: #3a3122;
+  --dim: #7d7057;
+  --border: #e0d2ae;
+  --accent: #8a5a13;
+  --on-accent: #fff8ea;
+  --amber: #a05c00;
+  --amber-bg: #f3dfae;
+}
+.reader-light {
+  --bg: #f3f6f4;
+  --surface: #ffffff;
+  --surface-alt: #eaf0ec;
+  --text: #182420;
+  --dim: #64736c;
+  --border: #dde6e1;
+  --accent: #0e5f56;
+  --on-accent: #ffffff;
+}
+.reader-dark {
+  --bg: #101613;
+  --surface: #1a211e;
+  --surface-alt: #232c28;
+  --text: #e8edea;
+  --dim: #9db0a6;
+  --border: #2c3833;
+  --accent: #3dbfa9;
+  --on-accent: #06231e;
+  --amber: #e8a33d;
+  --amber-bg: #3a2c14;
+}
+
+.font-reading {
+  font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", serif;
+}
+.font-ui {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.saved-word {
+  background: var(--amber-bg);
+  border-bottom: 1.5px dotted var(--amber);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+}
+.tap-word {
+  cursor: pointer;
+  border-radius: 2px;
+}
+.tap-word:active {
+  background: var(--surface-alt);
+}
+
+/* Inline gloss above saved words/phrases (行内小释义) */
+.inline-gloss {
+  ruby-align: center;
+  white-space: nowrap;
+}
+.saved-word, .learning-word {
+  white-space: nowrap;
+}
+.inline-gloss rt {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  font-size: 0.42em;
+  line-height: 1.1;
+  color: var(--amber);
+  font-weight: 600;
+  user-select: none;
+}
+.learning-word {
+  background: var(--surface-alt);
+  border-bottom: 1.5px dotted var(--accent);
+  border-radius: 2px;
+  padding: 0 1px;
+  cursor: pointer;
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+.pb-safe { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+.pt-safe { padding-top: env(safe-area-inset-top); }
