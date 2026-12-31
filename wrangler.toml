@@ -2,9 +2,17 @@ name = "lexlume-web"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 
+# Primary AI provider: Cloudflare Workers AI (free 10,000 Neurons/day,
+# no API key). Binding name must be AI (code reads env.AI).
+# Git-connected Pages: this file is picked up on deploy; if the binding
+# does not appear, add it in dashboard: Pages project > Settings >
+# Bindings > Add > Workers AI, variable name AI, then redeploy.
+[ai]
+binding = "AI"
+
 # Optional but recommended: accurate per-IP rate limits across isolates.
 # Create with: npx wrangler kv namespace create RATE_KV
-# then uncomment and fill in the id.
+# then uncomment and fill in the id (or bind RATE_KV in the dashboard).
 # [[kv_namespaces]]
 # binding = "RATE_KV"
 # id = "REPLACE_WITH_KV_NAMESPACE_ID"

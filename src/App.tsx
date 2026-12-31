@@ -2724,7 +2724,8 @@ function UsagePanel() {
       <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
         每次 AI 调用都记了次数和输入/输出规模，token 按字符构成估算（中文约 1 字 1 token、英文约 4 字符 1 token）；
         查词/拆句/翻译命中缓存不花钱。生词电台用设备自带语音合成，零成本。
-        折算价为 2026-12-31 查到的 DeepSeek 公开价：deepseek-flash 高峰输入 $0.30 / 输出 $1.20（每百万 token），非高峰半价；汇率按 1 美元≈7.2 元。token 为接口回传的真实用量。
+        本站 AI 走免费额度优先：Cloudflare Workers AI 每天 10,000 Neurons 免费、智谱 glm-4.7-flash 免费档备用，
+        试用期内实际支出为 0。下面折算是「若按 DeepSeek 公开价付费」的对照估算（2026-12-31 查：deepseek-flash 高峰输入 $0.30 / 输出 $1.20 每百万 token，非高峰半价；汇率 1 美元≈7.2 元），供将来上架测算。token 为接口回传的真实用量。
       </p>
       {usage.isPending && <p className="mt-3 text-sm text-[var(--dim)]">加载中…</p>}
       {usage.data && rows.length === 0 && (

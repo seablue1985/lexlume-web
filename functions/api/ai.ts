@@ -1,9 +1,15 @@
-// POST /api/ai — templated AI actions proxied to DeepSeek.
-// The API key lives only in the DEEPSEEK_API_KEY Pages secret.
+// POST /api/ai — templated AI actions, free-first provider chain:
+// Workers AI binding (env.AI, no key) → Zhipu free tier → DeepSeek.
+// See _providers.js. Keys live only in Pages secrets.
 import { buildRequest, pickFields, LIMITS } from "./_core.js";
 import { json, checkInvite, checkLimit, LIMIT_MESSAGE } from "./_guard.js";
+import { callAi, providerChain } from "./_providers.js";
 
 interface Env {
+  AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
+  WORKERS_AI_MODEL?: string;
+  ZHIPU_API_KEY?: string;
+  ZHIPU_MODEL?: string;
   DEEPSEEK_API_KEY?: string;
   DEEPSEEK_MODEL?: string;
   INVITE_CODE?: string;
@@ -12,8 +18,8 @@ interface Env {
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!checkInvite(request, env)) return json({ error: "invite_required" }, 401);
-  if (!env.DEEPSEEK_API_KEY)
-    return json({ message: "AI 还没配置好（缺 DEEPSEEK_API_KEY），请联系分享者。" }, 503);
+  if (!providerChain(env).length)
+    return json({ message: "AI 还没配置好（未绑定 Workers AI，也没有备用 key），请联系分享者。" }, 503);
 
   let body: Record<string, unknown>;
   try {
@@ -31,41 +37,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   if (!(await checkLimit(request, env, action, LIMITS[action] ?? 10)))
     return json({ message: LIMIT_MESSAGE }, 429);
 
-  const upstream = await fetch("https://api.deepseek.com/chat/completions", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${env.DEEPSEEK_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: env.DEEPSEEK_MODEL || "deepseek-flash",
-      messages: [
-        { role: "system", content: "You are a precise English-reading tutor for Chinese learners. Always reply with a single valid JSON object only, no markdown fences." },
-        { role: "user", content: built.prompt },
-      ],
-      response_format: { type: "json_object" },
-      max_tokens: built.maxTokens,
-      temperature: 0.3,
-    }),
-  });
-  if (!upstream.ok) {
-    return json({ message: "AI 服务暂时不可用，稍后再试。" }, 502);
-  }
-  const data = (await upstream.json()) as {
-    choices?: { message?: { content?: string } }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
-  };
-  let parsed: Record<string, unknown> = {};
+  let result;
   try {
-    parsed = JSON.parse(data.choices?.[0]?.message?.content ?? "{}") as Record<string, unknown>;
+    result = await callAi(env, built);
   } catch {
-    return json({ message: "AI 返回格式异常，再试一次。" }, 502);
+    return json({ message: "AI 服务暂时不可用（免费额度可能用完），稍后再试。" }, 502);
   }
   return json({
-    ...pickFields(parsed, built.fields),
-    _usage: {
-      inputTokens: data.usage?.prompt_tokens ?? 0,
-      outputTokens: data.usage?.completion_tokens ?? 0,
-    },
+    ...pickFields(result.parsed, built.fields),
+    _usage: result.usage,
+    _provider: result.provider,
   });
 };

@@ -59,3 +59,65 @@ test("per-IP daily limit (in-memory fallback)", async () => {
   assert.equal(await checkLimit(req, {}, "review_passage", LIMITS.review_passage), true);
   assert.equal(await checkLimit(req, {}, "review_passage", LIMITS.review_passage), false);
 });
+
+import { providerChain, parseModelJson, callAi } from "../functions/api/_providers.js";
+
+const built = { prompt: "p", maxTokens: 100, fields: ["meaningZh"] };
+const okJson = (obj) => ({
+  ok: true,
+  json: async () => ({ choices: [{ message: { content: JSON.stringify(obj) } }],
+    usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+});
+
+test("provider chain is free-first and skips unconfigured", () => {
+  assert.deepEqual(providerChain({}), []);
+  assert.deepEqual(providerChain({ AI: { run: async () => ({}) } }), ["workers-ai"]);
+  assert.deepEqual(
+    providerChain({ AI: { run: async () => ({}) }, ZHIPU_API_KEY: "k", DEEPSEEK_API_KEY: "k" }),
+    ["workers-ai", "zhipu", "deepseek"]);
+  assert.deepEqual(providerChain({ ZHIPU_API_KEY: "k" }), ["zhipu"]);
+});
+
+test("parseModelJson tolerates fences, think blocks, prose", () => {
+  assert.deepEqual(parseModelJson('```json\n{"a":1}\n```'), { a: 1 });
+  assert.deepEqual(parseModelJson('<think>x</think>结果 {"a":2} 完毕'), { a: 2 });
+  assert.deepEqual(parseModelJson({ a: 3 }), { a: 3 });
+  assert.throws(() => parseModelJson("no json here"));
+});
+
+test("workers AI binding is primary, no key, default GLM model", async () => {
+  let seenModel;
+  const env = { AI: { run: async (model) => { seenModel = model;
+    return { response: '{"meaningZh":"负担"}', usage: { prompt_tokens: 8, completion_tokens: 4 } }; } } };
+  const r = await callAi(env, built, async () => { throw new Error("fetch must not run"); });
+  assert.equal(seenModel, "@cf/zai-org/glm-4.7-flash");
+  assert.equal(r.provider, "workers-ai");
+  assert.equal(r.parsed.meaningZh, "负担");
+  assert.equal(r.usage.inputTokens, 8);
+});
+
+test("falls back to Zhipu free tier when Workers AI quota/errors", async () => {
+  const calls = [];
+  const env = { AI: { run: async () => { throw new Error("quota"); } }, ZHIPU_API_KEY: "zk" };
+  const fetchImpl = async (url, opts) => { calls.push([url, JSON.parse(opts.body)]); return okJson({ meaningZh: "乙" }); };
+  const r = await callAi(env, built, fetchImpl);
+  assert.equal(r.provider, "zhipu");
+  assert.equal(calls[0][0], "https://open.bigmodel.cn/api/paas/v4/chat/completions");
+  assert.equal(calls[0][1].model, "glm-4.7-flash");
+  assert.deepEqual(calls[0][1].thinking, { type: "disabled" });
+});
+
+test("falls back to DeepSeek last; bad JSON also falls through", async () => {
+  const env = { ZHIPU_API_KEY: "zk", DEEPSEEK_API_KEY: "dk" };
+  let n = 0;
+  const fetchImpl = async () => (++n === 1
+    ? { ok: true, json: async () => ({ choices: [{ message: { content: "not json" } }] }) }
+    : okJson({ meaningZh: "丙" }));
+  const r = await callAi(env, built, fetchImpl);
+  assert.equal(r.provider, "deepseek");
+  assert.equal(r.parsed.meaningZh, "丙");
+});
+
+test("no provider configured rejects with no_provider", async () => {
+  await assert.rejects(callAi({}, built), (e) => e.code === "no_provider");
+});
