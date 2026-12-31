@@ -409,12 +409,25 @@ export function App() {
 function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }) {
   const [level, setLevel] = useState(props.profile.level);
   const [interests, setInterests] = useState<string[]>([]);
+  const [custom, setCustom] = useState("");
   const [goal, setGoal] = useState(props.profile.dailyGoalMin);
+  const [testOpen, setTestOpen] = useState(false);
+  const [known, setKnown] = useState<string[]>([]);
+  const [feeling, setFeeling] = useState(0); // -1 hard, 0 ok, 1 easy
+  const TEST_WORDS = ["opportunity","challenge","contribute","significant","inevitable","ambiguous","meticulous","ephemeral","ubiquitous","pragmatic","serendipity","idiosyncratic"];
+  const suggested = (() => {
+    const n = known.length;
+    let idx = n <= 3 ? 0 : n <= 6 ? 1 : n <= 9 ? 2 : n <= 11 ? 3 : 4;
+    idx = Math.min(4, Math.max(0, idx + feeling));
+    return LEVELS[idx];
+  })();
   const save = useMutation({
     mutationFn: (skip: boolean) =>
       api.updateProfile({
         level,
-        interests: skip || interests.length === 0 ? props.profile.interests : interests,
+        interests: skip
+          ? props.profile.interests
+          : [...interests, ...(custom.trim() ? [custom.trim()] : [])],
         dailyGoalMin: goal,
         fontSize: props.profile.fontSize,
         lineHeightPct: props.profile.lineHeightPct,
@@ -441,16 +454,58 @@ function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }
             </label>
           ))}
         </div>
+        {!testOpen ? (
+          <button type="button" onClick={() => setTestOpen(true)} className="mt-2 text-sm font-medium text-[var(--accent)]">
+            不确定水平？花 1 分钟小测一下 →
+          </button>
+        ) : (
+          <div className="mt-3 rounded-2xl bg-[var(--surface)] p-4">
+            <p className="text-sm font-medium">点一点你认识的词（不用查，凭感觉）</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {TEST_WORDS.map((w) => (
+                <button key={w} type="button" aria-pressed={known.includes(w)}
+                  onClick={() => setKnown((prev) => prev.includes(w) ? prev.filter((x) => x !== w) : [...prev, w])}
+                  className={`rounded-full px-3 py-1.5 text-sm ${known.includes(w) ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--dim)]"}`}>
+                  {w}
+                </button>
+              ))}
+            </div>
+            <p className="font-reading mt-4 rounded-xl bg-[var(--surface-alt)] p-3 text-[15px] leading-7">
+              The city had promised that the new library would open in spring, yet by autumn the shelves were still empty. Officials blamed funding delays, while residents wondered whether the project had quietly been abandoned.
+            </p>
+            <p className="mt-2 text-sm">这段读起来感觉如何？</p>
+            <div className="mt-1 flex gap-2">
+              {([[-1, "有点难"], [0, "刚好"], [1, "挺轻松"]] as const).map(([v, label]) => (
+                <button key={label} type="button" aria-pressed={feeling === v} onClick={() => setFeeling(v)}
+                  className={`rounded-full px-4 py-1.5 text-sm ${feeling === v ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--dim)]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setLevel(suggested as string)}
+              className="mt-3 w-full rounded-xl bg-[var(--surface-alt)] px-4 py-2.5 text-sm font-semibold text-[var(--accent)]">
+              建议水平：{suggested}（点这里采用）
+            </button>
+          </div>
+        )}
         <h2 className="mt-5 font-semibold">感兴趣的领域（选 2–4 个）</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">每天还会加一篇你圈子之外的，帮你破信息茧房。</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {ALL_INTERESTS.map((tag) => (
+          {[...ALL_INTERESTS, ...interests.filter((t) => !ALL_INTERESTS.includes(t))].map((tag) => (
             <button key={tag} type="button" aria-pressed={interests.includes(tag)} onClick={() => toggle(tag)}
               className={`rounded-full px-4 py-2 text-sm font-medium ${interests.includes(tag) ? "bg-[var(--accent)] text-[var(--on-accent)]" : "bg-[var(--surface-alt)] text-[var(--dim)]"}`}>
               {tag}
             </button>
           ))}
         </div>
+        <input
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          placeholder="或者写下你喜欢的领域，比如：足球、烘焙、育儿心理学…"
+          aria-label="自定义兴趣领域"
+          className="mt-3 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none focus:border-[var(--accent)]"
+        />
+        <p className="mt-1 text-xs text-[var(--dim)]">写了什么，AI 就按这个方向帮你找文章。</p>
         <h2 className="mt-5 font-semibold">每天想读多久</h2>
         <div className="mt-2 flex gap-2">
           {[10, 15, 30].map((m) => (
@@ -460,9 +515,9 @@ function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }
             </button>
           ))}
         </div>
-        <button type="button" disabled={save.isPending || interests.length === 0} onClick={() => save.mutate(false)}
+        <button type="button" disabled={save.isPending || (interests.length === 0 && !custom.trim())} onClick={() => save.mutate(false)}
           className="mt-6 w-full rounded-xl bg-[var(--accent)] px-4 py-3.5 font-semibold text-[var(--on-accent)] disabled:opacity-40">
-          {interests.length === 0 ? "先选至少一个感兴趣的领域" : "就这样，开始阅读"}
+          {interests.length === 0 && !custom.trim() ? "先选至少一个感兴趣的领域" : "就这样，开始阅读"}
         </button>
         <button type="button" disabled={save.isPending} onClick={() => save.mutate(true)}
           className="mt-2 w-full rounded-xl px-4 py-2.5 text-sm text-[var(--dim)]">
@@ -2573,6 +2628,7 @@ function SettingsView(props: { profile: Home["profile"]; onSaved: () => void }) 
     onError: () => {},
   });
   const [savedNote, setSavedNote] = useState("");
+  const [customInterest, setCustomInterest] = useState("");
 
   const save = useMutation({
     mutationFn: () =>
@@ -2647,6 +2703,20 @@ function SettingsView(props: { profile: Home["profile"]; onSaved: () => void }) 
             </button>
           ))}
         </div>
+      </section>
+
+        <div className="mt-3 flex gap-2">
+          <input value={customInterest} onChange={(e) => setCustomInterest(e.target.value)}
+            placeholder="写下你喜欢的领域，比如：足球、烘焙…"
+            aria-label="自定义兴趣领域"
+            className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-2.5 text-sm outline-none focus:border-[var(--accent)]" />
+          <button type="button" disabled={!customInterest.trim()}
+            onClick={() => { setInterests((prev) => [...prev, customInterest.trim()]); setCustomInterest(""); }}
+            className="shrink-0 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)] disabled:opacity-40">
+            添加
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-[var(--dim)]">保存后去今日推荐点「换一批」，AI 会按新领域找文章。</p>
       </section>
 
       <section className="mt-4 rounded-2xl bg-[var(--surface)] p-5">

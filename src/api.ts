@@ -50,9 +50,14 @@ interface Store {
   highlights: Highlight[]; readingLog: Record<string, number>;
   recoState: Record<string, { status: string; documentId: number | null }>;
   recoOffset: number; usage: UsageRow[]; cache: Record<string, unknown>;
+  curated: { date: string; key: string; items: CuratedItem[] } | null;
   nextId: number;
 }
 
+interface CuratedItem {
+  title: string; url: string; source: string; topic: string;
+  introZh: string; whyZh: string; difficulty: string; readMinutes: number; snippet: string;
+}
 const KEY = "lexlume-web-v1";
 const DEFAULT_PROFILE: Profile = {
   level: "六级以上 · 冲刺 GRE 词汇",
@@ -76,7 +81,7 @@ function load(): Store {
 function fresh(): Store {
   return {
     profile: { ...DEFAULT_PROFILE }, documents: [], vocab: [], highlights: [],
-    readingLog: {}, recoState: {}, recoOffset: 0, usage: [], cache: {}, nextId: 1,
+    readingLog: {}, recoState: {}, recoOffset: 0, usage: [], cache: {}, nextId: 1, curated: null,
   };
 }
 let store = load();
@@ -152,7 +157,24 @@ function countWords(sections: Section[]): number {
 }
 
 // ---- recommendations from the built-in pool, rotated by date ---------------
+function curatedKey() {
+  return `${store.profile.level}|${[...store.profile.interests].sort().join(",")}`;
+}
 function todaysRecos(today: string): Reco[] {
+  if (store.curated && store.curated.date === today && store.curated.key === curatedKey()) {
+    return store.curated.items.map((p) => {
+      const state = store.recoState[p.url];
+      const rate = estimateUnknownRate(`${p.title}. ${p.snippet}`);
+      return {
+        id: 100000 + parseInt(hashKey(p.url), 36) % 800000,
+        title: p.title, url: p.url, source: p.source, topic: p.topic,
+        introZh: p.introZh, whyZh: p.whyZh, difficulty: p.difficulty,
+        unknownRate: rate, difficultyTier: difficultyTier(rate),
+        readMinutes: p.readMinutes, status: state?.status ?? "active",
+        documentId: state?.documentId ?? null, batchDate: today,
+      };
+    }).filter((r) => r.status !== "dismissed");
+  }
   const seed = Number(today.replaceAll("-", "")) + store.recoOffset * 7;
   const interests = store.profile.interests;
   const scored = POOL.map((p, i) => ({
@@ -214,6 +236,13 @@ function logCached(action: string) {
 }
 
 // ---- the api surface App.tsx expects ---------------------------------------
+function findRecoItem(id: number) {
+  const curated = store.curated?.items.find(
+    (p) => 100000 + (parseInt(hashKey(p.url), 36) % 800000) === id,
+  );
+  return curated ?? POOL[id - 1];
+}
+
 export const api = {
   async getHome(args: { today: string }) {
     const week = [];
@@ -242,14 +271,40 @@ export const api = {
     return { profile: store.profile };
   },
 
-  async refreshRecommendations(_args: { today: string; force: boolean }) {
-    store.recoOffset += 1;
-    save();
-    return { status: { running: false, error: null as string | null }, count: 5 };
+  async refreshRecommendations(args: { today: string; force: boolean }) {
+    // AI curation from free long-form sources, matched to this reader's
+    // interests (incl. free-text). Falls back to the built-in pool offline.
+    try {
+      const excludeUrls = [
+        ...Object.keys(store.recoState),
+        ...(store.curated?.items.map((i) => i.url) ?? []),
+      ];
+      const data = await callServer("/api/curate", {
+        level: store.profile.level,
+        interests: store.profile.interests,
+        excludeUrls,
+      });
+      const picks = data.picks as CuratedItem[];
+      if (!picks?.length) throw new Error("empty picks");
+      store.curated = { date: args.today, key: curatedKey(), items: picks };
+      const usage = data._usage as { inputTokens?: number; outputTokens?: number } | undefined;
+      store.usage.push({
+        action: "recommend_curation", inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0, cached: false, at: Date.now(),
+      });
+      save();
+      return { status: { running: false, error: null as string | null }, count: picks.length };
+    } catch (e) {
+      store.recoOffset += 1;
+      store.curated = null;
+      save();
+      if (e instanceof Error && e.message.includes("邀请码")) throw e;
+      return { status: { running: false, error: null as string | null }, count: 5 };
+    }
   },
 
   async setRecommendationStatus(args: { id: number; status: "saved" | "dismissed" | "active" }) {
-    const item = POOL[args.id - 1];
+    const item = findRecoItem(args.id);
     if (item) {
       store.recoState[item.url] = {
         status: args.status,
@@ -261,7 +316,7 @@ export const api = {
   },
 
   async openRecommendation(args: { id: number }) {
-    const item = POOL[args.id - 1];
+    const item = findRecoItem(args.id);
     if (!item) return { documentId: null, fetching: false, error: "这篇推荐不存在了。" };
     const existing = store.documents.find((d) => d.sourceUrl === item.url);
     if (existing) return { documentId: existing.id, fetching: false, error: null };

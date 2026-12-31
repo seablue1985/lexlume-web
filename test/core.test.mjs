@@ -121,3 +121,16 @@ test("falls back to DeepSeek last; bad JSON also falls through", async () => {
 test("no provider configured rejects with no_provider", async () => {
   await assert.rejects(callAi({}, built), (e) => e.code === "no_provider");
 });
+
+import { parseFeed } from "../functions/api/_feeds.js";
+test("RSS parse for AI curation candidates", () => {
+  const xml = `<rss><channel>
+    <item><title><![CDATA[Hello &amp; World]]></title><link>https://example.com/a</link><description>Some &lt;b&gt;text&lt;/b&gt; here</description></item>
+    <item><title>No link</title></item>
+    <entry><title>Atom One</title><link href="https://example.com/b"/><summary>Sum</summary></entry>
+  </channel></rss>`;
+  const items = parseFeed(xml, "Test");
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, "Hello & World");
+  assert.equal(items[1].url, "https://example.com/b");
+});
