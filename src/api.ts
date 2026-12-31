@@ -535,6 +535,19 @@ export const api = {
     return { ok: true };
   },
 
+  async exportBackup(_args: Record<string, never>) {
+    return { json: JSON.stringify({ app: "lexlume-web", version: 1, exportedAt: new Date().toISOString(), store }) };
+  },
+
+  async importBackup(args: { json: string }) {
+    const parsed = JSON.parse(args.json) as { app?: string; store?: Store };
+    if (parsed.app !== "lexlume-web" || !parsed.store?.profile)
+      throw new Error("这不是 Lexlume 的备份文件。");
+    store = { ...fresh(), ...parsed.store };
+    save();
+    return { ok: true, vocab: store.vocab.length, documents: store.documents.length };
+  },
+
   async exportVocab(_args: Record<string, never>) {
     const clean = (s: string) => s.replaceAll("\t", " ").replaceAll("\n", " ");
     const tsv = [...store.vocab].sort((a, b) => a.id - b.id)

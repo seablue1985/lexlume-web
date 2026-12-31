@@ -2827,6 +2827,37 @@ function SettingsView(props: { profile: Home["profile"]; onSaved: () => void }) 
         </p>
       )}
 
+      <section className="mt-4 rounded-2xl bg-[var(--surface)] p-5">
+        <h2 className="font-semibold">数据备份与换设备</h2>
+        <p className="mt-1 text-sm leading-6 text-[var(--dim)]">
+          生词本、书架、进度都保存在这台设备的浏览器里，不上传服务器。换 iPad/手机或清理浏览器前，先导出备份文件，在新设备上导入即可恢复。
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={async () => {
+            const res = await api.exportBackup({});
+            downloadText(`lexlume-backup-${todayStr()}.json`, res.json, "application/json");
+            setSavedNote("备份文件已下载，存到网盘或发给自己，换设备时导入。");
+          }} className="flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--on-accent)]">
+            <Download size={16} /> 导出备份
+          </button>
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-[var(--surface-alt)] px-4 py-2.5 text-sm font-semibold">
+            导入备份
+            <input type="file" accept=".json,application/json" className="hidden" aria-label="导入备份文件"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                  const res = await api.importBackup({ json: await f.text() });
+                  setSavedNote(`恢复成功：${res.documents} 本书、${res.vocab} 个生词。刷新页面即可。`);
+                  props.onSaved();
+                } catch (err) {
+                  setSavedNote(err instanceof Error ? err.message : "导入失败，确认选的是 Lexlume 备份文件。");
+                }
+              }} />
+          </label>
+        </div>
+      </section>
+
       <UsagePanel />
     </div>
   );
