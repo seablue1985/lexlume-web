@@ -456,7 +456,7 @@ function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }
         </div>
         {!testOpen ? (
           <button type="button" onClick={() => setTestOpen(true)} className="mt-2 text-sm font-medium text-[var(--accent)]">
-            不确定水平？花 1 分钟小测一下 →
+            不确定水平？花 1 分钟小测一下（可选，不测也行）→
           </button>
         ) : (
           <div className="mt-3 rounded-2xl bg-[var(--surface)] p-4">
@@ -482,6 +482,9 @@ function OnboardingSheet(props: { profile: Home["profile"]; onDone: () => void }
                 </button>
               ))}
             </div>
+            <button type="button" onClick={() => setTestOpen(false)} className="mt-3 w-full rounded-xl px-4 py-2 text-sm text-[var(--dim)]">
+              不测了，我自己选水平
+            </button>
             <button type="button" onClick={() => setLevel(suggested as string)}
               className="mt-3 w-full rounded-xl bg-[var(--surface-alt)] px-4 py-2.5 text-sm font-semibold text-[var(--accent)]">
               建议水平：{suggested}（点这里采用）
