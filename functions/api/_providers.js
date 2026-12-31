@@ -62,8 +62,12 @@ async function callWorkersAi(env, built) {
       { role: "system", content: SYSTEM_PROMPT },
       { role: "user", content: built.prompt },
     ],
-    max_tokens: built.maxTokens,
+    // GLM-4.7-Flash is a thinking model: reasoning tokens count against
+    // max_tokens, so give headroom or the JSON answer gets truncated to
+    // empty fields (observed live 2026-12-31: 600/600 tokens, empty JSON).
+    max_tokens: built.maxTokens + 2000,
     temperature: 0.3,
+    chat_template_kwargs: { enable_thinking: false },
   });
   // Binding response shapes vary by model: { response }, OpenAI-style
   // { choices: [...] }, or a bare object/string.
@@ -108,9 +112,17 @@ export async function callAi(env, built, fetchImpl = fetch) {
     throw err;
   }
   let lastError;
+  const usable = (r) => {
+    const ok = built.fields.some((f) => {
+      const v = r.parsed?.[f];
+      return (typeof v === "string" && v.trim()) || (Array.isArray(v) && v.length);
+    });
+    if (!ok) throw new Error("empty model fields");
+    return r;
+  };
   for (const provider of chain) {
     try {
-      if (provider === "workers-ai") return await callWorkersAi(env, built);
+      if (provider === "workers-ai") return usable(await callWorkersAi(env, built));
       if (provider === "zhipu") {
         const r = await callOpenAiCompatible(fetchImpl, {
           url: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
@@ -121,7 +133,7 @@ export async function callAi(env, built, fetchImpl = fetch) {
           // token budget goes to the answer, not reasoning_content.
           extra: { thinking: { type: "disabled" } },
         });
-        return { ...r, provider };
+        return usable({ ...r, provider });
       }
       const r = await callOpenAiCompatible(fetchImpl, {
         url: "https://api.deepseek.com/chat/completions",
@@ -130,7 +142,7 @@ export async function callAi(env, built, fetchImpl = fetch) {
         built,
         extra: {},
       });
-      return { ...r, provider };
+      return usable({ ...r, provider });
     } catch (e) {
       lastError = e; // quota exhausted / error / bad JSON → next provider
     }
