@@ -2703,8 +2703,6 @@ function SettingsView(props: { profile: Home["profile"]; onSaved: () => void }) 
             </button>
           ))}
         </div>
-      </section>
-
         <div className="mt-3 flex gap-2">
           <input value={customInterest} onChange={(e) => setCustomInterest(e.target.value)}
             placeholder="写下你喜欢的领域，比如：足球、烘焙…"
